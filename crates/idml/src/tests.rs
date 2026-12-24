@@ -211,6 +211,42 @@ fn fixture() -> Vec<u8> {
     ])
 }
 
+/// A glyph without a character is a mark in the text with its glyph ID, in tables too, and goes
+/// back to IDML as InDesign writes it, with the IDs in the story's label.
+#[test]
+fn special_glyphs_keep_their_ids_through_import_and_export() {
+    let label = r#"<Properties><Label><KeyValuePair Key="craft.specialGlyphs" Value="9178 8861 0"/></Label></Properties>"#;
+    let cell = r#"<Table Self="t1" HeaderRowCount="0" FooterRowCount="0" BodyRowCount="1" ColumnCount="1"><Row Self="r0" Name="0"/><Column Self="c0" Name="0"/><Cell Self="x" Name="0:0" RowSpan="1" ColumnSpan="1"><ParagraphStyleRange><CharacterStyleRange><Content>in <?ACE 1a?></Content></CharacterStyleRange></ParagraphStyleRange></Cell></Table>"#;
+    let story = STORY
+        .replace(r#"<Story Self="s1">"#, &format!(r#"<Story Self="s1">{label}"#))
+        .replace("<Content>bold</Content>", &format!("<Content>go<?ACE 1a?>on</Content>{cell}"))
+        .replace("<Content>after</Content>", "<Content>after<?ACE 1a?></Content>");
+    let d = import_idml(&zip_files(&[
+        ("designmap.xml", DESIGNMAP),
+        ("Resources/Graphic.xml", GRAPHIC),
+        ("Resources/Styles.xml", STYLES),
+        ("Resources/Preferences.xml", PREFS),
+        ("MasterSpreads/MasterSpread_m1.xml", MASTER),
+        ("Spreads/Spread_sp1.xml", SPREAD),
+        ("Stories/Story_s1.xml", &story),
+    ]))
+    .unwrap();
+    let ids = |st: &designcraft_doc::Story| st.glyphs.iter().map(|g| g.id).collect::<Vec<_>>();
+    let check = |d: &designcraft_doc::Document| {
+        let st = d.stories.values().find(|s| s.text.starts_with("Hello")).unwrap();
+        assert!(st.text.contains(&format!("go{}on", designcraft_doc::SPECIAL_GLYPH)), "{:?}", st.text);
+        assert_eq!(ids(st), [Some(9178), None]);
+        assert_eq!(ids(&st.tables.values().next().unwrap().cells[0].text), [Some(8861)]);
+        st.check().unwrap();
+    };
+    check(&d);
+    let out = export_idml(&d);
+    let xml = zip_text(&out, "Stories/");
+    assert!(xml.contains(r#"Value="9178 8861 0""#), "{xml}");
+    assert_eq!(xml.matches("<?ACE 1a?>").count(), 3, "{xml}");
+    check(&import_idml(&out).unwrap());
+}
+
 #[test]
 fn placed_image_import_preserves_only_active_custom_alt_text() {
     // Add export options to the image frame in the existing synthetic IDML spread.

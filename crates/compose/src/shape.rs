@@ -199,6 +199,8 @@ pub struct SubstCtx {
     pub xrefs: HashMap<usize, String>,
     /// Anchored objects by story byte of their mark.
     pub objects: HashMap<usize, ObjectSpec>,
+    /// Glyph IDs of special glyphs by story byte of their character.
+    pub glyphs: HashMap<usize, u32>,
     /// Conditions currently hidden (conditional text with only these isn't shown).
     pub hidden_conditions: Vec<String>,
     /// Set in a Vertical Type frame: upright runs are shaped top to bottom (vertical forms and
@@ -983,6 +985,7 @@ fn shape_run_raw(
                 | designcraft_doc::ANCHOR_MARK
                 | designcraft_doc::INDEX_MARK
                 | designcraft_doc::OBJECT_MARK
+                | designcraft_doc::SPECIAL_GLYPH
         ) || designcraft_doc::vars::var_index(c).is_some();
         if special {
             flush(seg_start, i, &seg_face, out);
@@ -1047,6 +1050,16 @@ fn shape_run_raw(
                             g.leading = g.leading.max(g.ascent + g.descent);
                         }
                     }
+                    out.push(g);
+                }
+                designcraft_doc::SPECIAL_GLYPH => {
+                    // The ID belongs to the font asked for: a substitute shows its missing-glyph
+                    // box, not whichever glyph has that number there.
+                    let id = sub.glyphs.get(&i).copied().filter(|_| db.canonical_family(&p.font_family).is_some());
+                    let mut g = control_glyph(&primary, p, auto_leading, styles.at(i), i, c);
+                    g.gid = id.filter(|&id| primary.has_glyph(id)).unwrap_or(0);
+                    g.display_char = '\u{FFFC}';
+                    g.adv = primary.advance(g.gid) * g.sx + p.tracking * p.size / 1000.0;
                     out.push(g);
                 }
                 designcraft_doc::XREF_MARK => match sub.xrefs.get(&i).filter(|t| !t.is_empty()) {

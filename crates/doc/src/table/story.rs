@@ -6,8 +6,16 @@ use crate::notes::{FOOTNOTE_REF, Footnote};
 
 /// The marks whose payloads [`Story::tables_to_text`] carries out of the cells, in the order it
 /// fills them.
-const MARKS: [char; 7] =
-    [crate::anchored::OBJECT_MARK, FOOTNOTE_REF, ENDNOTE_REF, NOTE_MARK, crate::index::INDEX_MARK, crate::xref::XREF_MARK, crate::xref::ANCHOR_MARK];
+const MARKS: [char; 8] = [
+    crate::anchored::OBJECT_MARK,
+    FOOTNOTE_REF,
+    ENDNOTE_REF,
+    NOTE_MARK,
+    crate::index::INDEX_MARK,
+    crate::xref::XREF_MARK,
+    crate::xref::ANCHOR_MARK,
+    crate::special_glyph::SPECIAL_GLYPH,
+];
 
 /// Gives the `n` places after the first `k` the payloads `from` brings, in order; `take` builds
 /// each from the empty place and the payload.
@@ -637,6 +645,7 @@ impl Story {
                 fill(&mut self.index_refs, k[4], n[4], cells().flat_map(|c| &c.index_refs), same);
                 fill(&mut self.xrefs, k[5], n[5], cells().flat_map(|c| &c.xrefs), same);
                 fill(&mut self.anchors, k[6], n[6], cells().flat_map(|c| &c.anchors), same);
+                fill(&mut self.glyphs, k[7], n[7], cells().flat_map(|c| &c.glyphs), same);
             }
             from = a + text.len();
             done.push((a, text.len()));

@@ -1,5 +1,6 @@
 use super::common::{change_type, color_percent, uid, with_props, xref_format_self};
 use super::{CHAR_BUILTINS, CharFormat, El, Ex, ListType, NO_CHAR_ID, Node, PARA_BUILTINS, ParaAttrs, ParaFormat, Story, names, st};
+use craft_idml::model::Ace;
 
 impl<'a> Ex<'a> {
     /// `<GraphicLayerOption>` of a placed graphic: its layer attributes and nested layer tree.
@@ -118,7 +119,10 @@ impl<'a> Ex<'a> {
         for psr in self.story_paras(s) {
             el.push(psr);
         }
-        el
+        // Glyph IDs move from the text to the story's label, where IDML can keep them.
+        let mut el = crate::xml::to_craft(&el);
+        craft_idml::model::label_special_glyphs(&mut el);
+        crate::xml::from_craft_for_write(el)
     }
 
     /// Write an index reference and record any cross-reference it declares.
@@ -342,13 +346,6 @@ impl<'a> Ex<'a> {
             let mut out: Vec<Node> = Vec::new();
             self.retyped_page_markers += count_retyped_page_markers(text);
             for (ci, ch) in text.char_indices() {
-                let ace = match ch {
-                    st::PAGE_NUMBER | st::NEXT_PAGE_NUMBER | st::PREV_PAGE_NUMBER => Some("18"),
-                    st::SECTION_MARKER => Some("19"),
-                    st::INDENT_HERE => Some("7"),
-                    st::RIGHT_INDENT_TAB => Some("8"),
-                    _ => None,
-                };
                 let brk = match ch {
                     st::COLUMN_BREAK => Some("NextColumn"),
                     st::FRAME_BREAK => Some("NextFrame"),
@@ -357,9 +354,9 @@ impl<'a> Ex<'a> {
                     st::EVEN_PAGE_BREAK => Some("NextEvenPage"),
                     _ => None,
                 };
-                if let Some(code) = ace {
+                if let Some(ace) = ace_of(s, marks, ch, seg_start + ci) {
                     flush_text(&mut cur, &mut pending);
-                    pending.push(Node::Pi("ACE".into(), code.into()));
+                    pending.push(Node::Pi("ACE".into(), ace.data()));
                 } else if ch == st::TABLE_ANCHOR {
                     flush_text(&mut cur, &mut pending);
                     flush_content(&mut pending, &mut out);
@@ -591,6 +588,21 @@ impl<'a> Ex<'a> {
     }
 }
 
+/// The IDML special character for `ch` at byte `at` of `s`; `None` when `ch` isn't written as one.
+fn ace_of(s: &Story, marks: &Marks, ch: char, at: usize) -> Option<Ace> {
+    Some(match ch {
+        st::PAGE_NUMBER | st::NEXT_PAGE_NUMBER | st::PREV_PAGE_NUMBER => Ace::PageNumber,
+        st::SECTION_MARKER => Ace::SectionMarker,
+        st::INDENT_HERE => Ace::IndentToHere,
+        st::RIGHT_INDENT_TAB => Ace::RightIndentTab,
+        designcraft_doc::SPECIAL_GLYPH => {
+            let k = marks.glyph.partition_point(|&mark| mark < at);
+            Ace::SpecialGlyph(s.glyphs.get(k).and_then(|g| g.id))
+        }
+        _ => return None,
+    })
+}
+
 /// Next and previous page number markers in `text`; IDML has only the current page number
 /// instruction, so the export writes them as that and warns.
 fn count_retyped_page_markers(text: &str) -> usize {
@@ -628,12 +640,13 @@ pub(super) fn with_list_tab(mut a: ParaAttrs, resolved: impl FnOnce() -> (design
     a
 }
 
-/// Byte offsets of a story's anchor, object, index and cross-reference markers, in text order.
+/// Byte offsets of a story's anchor, object, index, cross-reference and special glyph markers, in text order.
 pub(super) struct Marks {
     anchor: Vec<usize>,
     object: Vec<usize>,
     index: Vec<usize>,
     xref: Vec<usize>,
+    glyph: Vec<usize>,
 }
 
 impl Marks {
@@ -644,6 +657,7 @@ impl Marks {
             object: at(designcraft_doc::OBJECT_MARK),
             index: at(designcraft_doc::INDEX_MARK),
             xref: at(designcraft_doc::XREF_MARK),
+            glyph: at(designcraft_doc::SPECIAL_GLYPH),
         }
     }
 }

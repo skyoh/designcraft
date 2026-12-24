@@ -896,6 +896,7 @@ impl Document {
         st.xrefs.clear();
         st.index_refs.clear();
         st.objects.clear();
+        st.glyphs.clear();
         st.editorial.clear();
         st.fix_points();
         st.rev = st.rev.wrapping_add(1);

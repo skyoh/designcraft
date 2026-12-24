@@ -544,12 +544,13 @@ impl<'r> Importer<'r> {
     }
 }
 
-pub(super) fn ace_char(v: &str) -> Option<char> {
-    match craft_idml::model::Ace::from_decimal(v)? {
+pub(super) fn ace_char(ace: craft_idml::model::Ace) -> Option<char> {
+    match ace {
         craft_idml::model::Ace::PageNumber => Some(st::PAGE_NUMBER),
         craft_idml::model::Ace::SectionMarker => Some(st::SECTION_MARKER),
         craft_idml::model::Ace::IndentToHere => Some(st::INDENT_HERE),
         craft_idml::model::Ace::RightIndentTab => Some(st::RIGHT_INDENT_TAB),
+        craft_idml::model::Ace::SpecialGlyph(_) => Some(designcraft_doc::SPECIAL_GLYPH),
         craft_idml::model::Ace::FootnoteNumber | craft_idml::model::Ace::Other(_) => None,
     }
 }

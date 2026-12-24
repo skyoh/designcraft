@@ -189,6 +189,9 @@ pub struct Story {
     /// Anchored objects, one per [`crate::anchored::OBJECT_MARK`] in text order.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub objects: Vec<Arc<crate::anchored::AnchoredObject>>,
+    /// Special glyphs, one per [`crate::special_glyph::SPECIAL_GLYPH`] in text order.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub glyphs: Vec<Arc<crate::special_glyph::SpecialGlyph>>,
     /// Editorial notes, one per [`crate::endnotes::NOTE_MARK`] in text order.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub editorial: Vec<Arc<crate::endnotes::EditorialNote>>,
@@ -431,6 +434,7 @@ impl Story {
             xrefs: Vec::new(),
             index_refs: Vec::new(),
             objects: Vec::new(),
+            glyphs: Vec::new(),
             editorial: Vec::new(),
             link: None,
             file_link: None,

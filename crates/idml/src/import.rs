@@ -672,7 +672,7 @@ impl<'r> Importer<'r> {
             if let Some(s) = source.values.self_id() {
                 self.story_ids.insert(s.to_string(), id);
             }
-            if !source.text(|a| text_attrs::ace_char(&a.code().to_string())).is_empty() || has_body_objects(&source.children) {
+            if !source.text(text_attrs::ace_char).is_empty() || has_body_objects(&source.children) {
                 self.stories_with_text.insert(id);
             }
             pending_stories.push((id, source.clone()));

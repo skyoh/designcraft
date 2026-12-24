@@ -19,6 +19,7 @@ use crate::ids::{StoryId, next_local_id};
 use crate::index::{INDEX_MARK, IndexRef};
 use crate::notes::{FOOTNOTE_REF, Footnote};
 use crate::selection::CellAddr;
+use crate::special_glyph::{SPECIAL_GLYPH, SpecialGlyph};
 use crate::story::{CharFormat, Story};
 use crate::xref::{ANCHOR_MARK, CrossRef, TextAnchor, XREF_MARK};
 
@@ -60,11 +61,12 @@ macro_rules! for_each_point_kind {
         $crate::marks::PointVisitor::visit::<$crate::marks::XrefKind>(v);
         $crate::marks::PointVisitor::visit::<$crate::marks::IndexKind>(v);
         $crate::marks::PointVisitor::visit::<$crate::marks::ObjectKind>(v);
+        $crate::marks::PointVisitor::visit::<$crate::marks::GlyphKind>(v);
     }};
 }
 
 /// The point-marker characters, in [`for_each_point_kind!`] order.
-pub const POINT_MARKS: [char; 7] = [FOOTNOTE_REF, ENDNOTE_REF, NOTE_MARK, ANCHOR_MARK, XREF_MARK, INDEX_MARK, OBJECT_MARK];
+pub const POINT_MARKS: [char; 8] = [FOOTNOTE_REF, ENDNOTE_REF, NOTE_MARK, ANCHOR_MARK, XREF_MARK, INDEX_MARK, OBJECT_MARK, SPECIAL_GLYPH];
 
 /// The point-marker kind name for a marker character (see [`PointKind::NAME`]).
 pub fn point_kind_name(c: char) -> Option<&'static str> {
@@ -168,6 +170,7 @@ pub struct AnchorKind;
 pub struct XrefKind;
 pub struct IndexKind;
 pub struct ObjectKind;
+pub struct GlyphKind;
 
 impl PointKind for FootnoteKind {
     type Payload = Footnote;
@@ -274,6 +277,21 @@ impl PointKind for IndexKind {
     }
     fn blanks(_st: &Story, n: usize) -> Vec<IndexRef> {
         vec![IndexRef::default(); n]
+    }
+}
+
+impl PointKind for GlyphKind {
+    type Payload = SpecialGlyph;
+    const CHAR: char = SPECIAL_GLYPH;
+    const NAME: &'static str = "glyph";
+    fn list(st: &Story) -> &Vec<Arc<SpecialGlyph>> {
+        &st.glyphs
+    }
+    fn list_mut(st: &mut Story) -> &mut Vec<Arc<SpecialGlyph>> {
+        &mut st.glyphs
+    }
+    fn blanks(_st: &Story, n: usize) -> Vec<SpecialGlyph> {
+        vec![SpecialGlyph::default(); n]
     }
 }
 

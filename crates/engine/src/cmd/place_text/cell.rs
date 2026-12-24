@@ -7,7 +7,7 @@ pub(super) const TABBED: &str = "tables were placed as tabbed text: a table cell
 
 /// Marks of objects and anchors kept in a story's side lists; plain text inserted without its
 /// list entry must not carry them.
-const MARKS: [char; 8] = [
+const MARKS: [char; 9] = [
     designcraft_doc::FOOTNOTE_REF,
     designcraft_doc::ENDNOTE_REF,
     designcraft_doc::NOTE_MARK,
@@ -15,6 +15,7 @@ const MARKS: [char; 8] = [
     designcraft_doc::OBJECT_MARK,
     designcraft_doc::ANCHOR_MARK,
     designcraft_doc::INDEX_MARK,
+    designcraft_doc::SPECIAL_GLYPH,
     TABLE_ANCHOR,
 ];
 

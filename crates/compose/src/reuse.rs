@@ -250,6 +250,7 @@ impl Reuse<'_> {
             || old.anchors != new.anchors
             || old.xrefs != new.xrefs
             || old.index_refs != new.index_refs
+            || old.glyphs != new.glyphs
             || old.editorial != new.editorial
         {
             return None;

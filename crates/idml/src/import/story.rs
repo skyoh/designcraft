@@ -27,10 +27,26 @@ impl<'r> Importer<'r> {
             link_srcs: Vec::new(),
             index_refs: Vec::new(),
             objects: Vec::new(),
+            glyphs: Vec::new(),
             literal_marks: 0,
         };
         self.walk_story_nodes(&source.children, &mut b, &default_para, &CharAttrs::default(), &CharFormat::default(), None);
-        let StoryBuilder { text, mut paras, runs, last, tables: tbls, notes, anchors, xrefs, index_refs, objects, link_srcs, literal_marks, .. } = b;
+        let StoryBuilder {
+            text,
+            mut paras,
+            runs,
+            last,
+            tables: tbls,
+            notes,
+            anchors,
+            xrefs,
+            index_refs,
+            objects,
+            glyphs,
+            link_srcs,
+            literal_marks,
+            ..
+        } = b;
         if literal_marks > 0 {
             self.warnings.push(format!("{literal_marks} private-use character(s) that DesignCraft uses as text markers were left out of a story"));
         }
@@ -112,6 +128,7 @@ impl<'r> Importer<'r> {
             xrefs: xref_list,
             index_refs: index_refs.into_iter().map(Arc::new).collect(),
             objects: objects.into_iter().map(Arc::new).collect(),
+            glyphs: glyphs.into_iter().map(Arc::new).collect(),
             editorial: Vec::new(),
             link: None,
             file_link: None,
@@ -154,9 +171,9 @@ impl<'r> Importer<'r> {
             match node {
                 Node::ProcessingInstruction { target, data } => {
                     if target == "ACE"
-                        && let Some(ch) = ace_char(data)
+                        && let Some(ace) = craft_idml::model::Ace::parse(data)
                     {
-                        b.push(&ch.to_string(), cf);
+                        b.push_ace(ace, cf);
                     }
                 }
                 Node::Paragraph(range) => self.paragraph_node(node, range, b, pf, cf),
@@ -545,11 +562,7 @@ fn content_node(parts: &[craft_idml::model::ContentPart], b: &mut StoryBuilder, 
                     .collect();
                 b.push_literal(&text, cf);
             }
-            craft_idml::model::ContentPart::Ace(ace) => {
-                if let Some(ch) = ace_char(&ace.code().to_string()) {
-                    b.push(&ch.to_string(), cf);
-                }
-            }
+            craft_idml::model::ContentPart::Ace(ace) => b.push_ace(*ace, cf),
             craft_idml::model::ContentPart::Pi { .. } => {}
         }
     }
@@ -560,8 +573,18 @@ fn content_node(parts: &[craft_idml::model::ContentPart], b: &mut StoryBuilder, 
 /// `Content`, it would take the entry of the next real one.
 fn is_payload_mark(c: char) -> bool {
     use designcraft_doc as doc;
-    [st::TABLE_ANCHOR, doc::FOOTNOTE_REF, doc::ENDNOTE_REF, doc::NOTE_MARK, doc::ANCHOR_MARK, doc::XREF_MARK, doc::INDEX_MARK, doc::OBJECT_MARK]
-        .contains(&c)
+    [
+        st::TABLE_ANCHOR,
+        doc::FOOTNOTE_REF,
+        doc::ENDNOTE_REF,
+        doc::NOTE_MARK,
+        doc::ANCHOR_MARK,
+        doc::XREF_MARK,
+        doc::INDEX_MARK,
+        doc::OBJECT_MARK,
+        doc::SPECIAL_GLYPH,
+    ]
+    .contains(&c)
 }
 
 fn break_node(b: &mut StoryBuilder, pf: &ParaFormat, cf: &CharFormat, brk: Option<&str>) {
@@ -603,6 +626,7 @@ struct StoryBuilder {
     /// `HyperlinkTextSource` Self and the byte range of the text it wrapped (#1446).
     link_srcs: Vec<(String, usize, usize)>,
     objects: Vec<designcraft_doc::AnchoredObject>,
+    glyphs: Vec<designcraft_doc::SpecialGlyph>,
 }
 
 /// A cross-reference source as saved: its id, its format's id, and its text with each page number
@@ -620,6 +644,15 @@ impl StoryBuilder {
         let kept: String = s.chars().filter(|&c| !is_payload_mark(c)).collect();
         self.literal_marks += s.chars().count() - kept.chars().count();
         self.push(&kept, f);
+    }
+
+    fn push_ace(&mut self, ace: craft_idml::model::Ace, f: &CharFormat) {
+        if let craft_idml::model::Ace::SpecialGlyph(id) = ace {
+            self.glyphs.push(designcraft_doc::SpecialGlyph { id });
+        }
+        if let Some(ch) = ace_char(ace) {
+            self.push(&ch.to_string(), f);
+        }
     }
 
     /// A table gets an anchor paragraph of its own.

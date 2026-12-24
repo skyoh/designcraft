@@ -228,6 +228,12 @@ impl FontFace {
         v
     }
 
+    /// Whether the face has a glyph numbered `gid`.
+    pub fn has_glyph(&self, gid: u32) -> bool {
+        use skrifa::raw::TableProvider as _;
+        self.skrifa().and_then(|f| f.maxp().ok()).is_some_and(|maxp| gid < u32::from(maxp.num_glyphs()))
+    }
+
     /// Advance width of glyph `gid` in font units.
     pub fn advance(&self, gid: u32) -> f64 {
         self.skrifa()

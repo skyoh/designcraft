@@ -12622,6 +12622,7 @@ fn story_with_marks(paras: usize) -> (Document, StoryId) {
             designcraft_geom::shapes::rectangle(Rect::new(0.0, 0.0, 6.0, 6.0)),
         );
         let story = d.story_mut(sid).unwrap();
+        story.insert(s + 25, &designcraft_doc::SPECIAL_GLYPH.to_string());
         story.insert_xref(s + 19, designcraft_doc::CrossRef { text: Some(format!("Ref{k}.")), ..Default::default() });
         story.insert_endnote(s + 10, "An endnote.", ParaFormat::default());
         story.insert_object(s, designcraft_doc::AnchoredObject::new(it, designcraft_doc::AnchorPosition::Inline { y_offset: 0.0 }));
@@ -12642,7 +12643,8 @@ fn mark_counts_before_each_paragraph_match_a_count_from_the_start() {
         assert_eq!(m.endnotes, head.matches(designcraft_doc::ENDNOTE_REF).count(), "paragraph {k}");
         assert_eq!(m.objects, head.matches(designcraft_doc::OBJECT_MARK).count(), "paragraph {k}");
         assert_eq!(m.xrefs, head.matches(designcraft_doc::XREF_MARK).count(), "paragraph {k}");
-        assert_eq!(*m, MarkCounts { endnotes: k, objects: k, xrefs: k }, "paragraph {k}");
+        assert_eq!(m.glyphs, head.matches(designcraft_doc::SPECIAL_GLYPH).count(), "paragraph {k}");
+        assert_eq!(*m, MarkCounts { endnotes: k, objects: k, xrefs: k, glyphs: k }, "paragraph {k}");
     }
     // Each paragraph shows its own cross-reference's text, so the composer numbers the
     // cross-references from the marks before the paragraph.
@@ -18340,5 +18342,36 @@ fn a_gap_on_a_word_space_gives_no_free_squeeze() {
             lines_under_a_gap(text, (10, 12), minimum, attrs, measure)
         };
         assert_eq!(lines(0.0), lines(0.5), "measure {measure}");
+    }
+}
+
+/// A special glyph draws the glyph its ID names in the font of its text, with that glyph's width.
+/// A substitute font draws its missing-glyph box: the number means another glyph there.
+#[test]
+fn special_glyphs_draw_by_id_in_their_own_font_only() {
+    const FAMILY: &str = "Special Glyph Test";
+    FontDb::global().add_font(designcraft_fonts::testing::font_with_glyph(FAMILY, &['a', ' '], 'W').unwrap());
+    let drawn = |family: &str, id: Option<u32>| {
+        let (mut d, sid, _) = doc_with("aa", Rect::new(36.0, 36.0, 300.0, 100.0), Default::default());
+        let st = d.story_mut(sid).unwrap();
+        st.insert(1, &designcraft_doc::SPECIAL_GLYPH.to_string());
+        *std::sync::Arc::make_mut(&mut st.glyphs[0]) = designcraft_doc::SpecialGlyph { id };
+        for run in &mut st.chars {
+            run.format.over.font_family = Some(family.into());
+        }
+        let cs = compose_story(&d, sid, &Default::default());
+        let l = &cs.frames[0].lines[0];
+        let at = l.glyphs.iter().position(|g| g.byte == 1).unwrap();
+        let (g, next) = (&l.glyphs[at], &l.glyphs[at + 1]);
+        assert!(g.visible && next.x > g.x, "{family} {id:?}");
+        assert!((next.x - g.x - g.face.get().advance(g.gid) * g.sx).abs() < 0.01, "{family} {id:?}");
+        g.gid
+    };
+    let face = FontDb::global().face(FAMILY, "Regular");
+    let w = face.glyph_for('a');
+    assert_ne!(w, 0);
+    assert_eq!(drawn(FAMILY, Some(w)), w);
+    for (family, id) in [(FAMILY, None), (FAMILY, Some(u32::MAX)), ("No Such Family", Some(w))] {
+        assert_eq!(drawn(family, id), 0, "{family} {id:?}");
     }
 }

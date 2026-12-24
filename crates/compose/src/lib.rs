@@ -1845,12 +1845,13 @@ struct SubstitutionInput<'a, 's, 'd> {
     targets: &'a designcraft_doc::generated::XrefTargets<'d>,
 }
 
-/// Endnote references, anchored-object marks and cross-reference marks in a stretch of story text.
+/// Endnote references, anchored-object marks, cross-reference marks and special glyphs in a stretch of story text.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 struct MarkCounts {
     endnotes: usize,
     objects: usize,
     xrefs: usize,
+    glyphs: usize,
 }
 
 #[cfg(test)]
@@ -1870,6 +1871,7 @@ impl MarkCounts {
                 designcraft_doc::ENDNOTE_REF => m.endnotes += 1,
                 designcraft_doc::OBJECT_MARK => m.objects += 1,
                 designcraft_doc::XREF_MARK => m.xrefs += 1,
+                designcraft_doc::SPECIAL_GLYPH => m.glyphs += 1,
                 _ => {}
             }
         }
@@ -1877,10 +1879,10 @@ impl MarkCounts {
     }
 
     /// The marks before each paragraph of `ranges` (the story's paragraphs, in order), read in
-    /// one pass over the story. Empty when the story holds no endnotes, anchored objects or
-    /// cross-references.
+    /// one pass over the story. Empty when the story holds no endnotes, anchored objects,
+    /// cross-references or special glyphs.
     fn before_paragraphs(story: &Story, ranges: &[Range<usize>]) -> Vec<Self> {
-        if story.endnotes.is_empty() && story.objects.is_empty() && story.xrefs.is_empty() {
+        if story.endnotes.is_empty() && story.objects.is_empty() && story.xrefs.is_empty() && story.glyphs.is_empty() {
             return Vec::new();
         }
         let mut total = Self::default();
@@ -1889,7 +1891,12 @@ impl MarkCounts {
             .map(|r| {
                 let before = total;
                 let m = story.text.get(r.clone()).map_or_else(Self::default, Self::of);
-                total = Self { endnotes: total.endnotes + m.endnotes, objects: total.objects + m.objects, xrefs: total.xrefs + m.xrefs };
+                total = Self {
+                    endnotes: total.endnotes + m.endnotes,
+                    objects: total.objects + m.objects,
+                    xrefs: total.xrefs + m.xrefs,
+                    glyphs: total.glyphs + m.glyphs,
+                };
                 before
             })
             .collect()
@@ -1949,6 +1956,14 @@ fn paragraph_substitution(input: SubstitutionInput<'_, '_, '_>) -> SubstCtx {
                 designcraft_doc::AnchorPosition::Custom { .. } => (Some(0.0), 0.0, true),
             };
             sub.objects.insert(prange.start + i, shape::ObjectSpec { index: before + k, w, h, y_offset, space, custom });
+        }
+    }
+    if !story.glyphs.is_empty() {
+        let glyphs = story.glyphs.iter().skip(marks.glyphs);
+        for ((i, _), glyph) in story.text[prange.clone()].match_indices(designcraft_doc::SPECIAL_GLYPH).zip(glyphs) {
+            if let Some(id) = glyph.id {
+                sub.glyphs.insert(prange.start + i, id);
+            }
         }
     }
     if !story.xrefs.is_empty() {

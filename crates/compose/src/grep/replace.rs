@@ -12,7 +12,7 @@
 
 use std::ops::Range;
 
-use designcraft_doc::{ANCHOR_MARK, ENDNOTE_REF, FOOTNOTE_REF, INDEX_MARK, NOTE_MARK, OBJECT_MARK, XREF_MARK, is_bound_marker, story};
+use designcraft_doc::{ANCHOR_MARK, ENDNOTE_REF, FOOTNOTE_REF, INDEX_MARK, NOTE_MARK, OBJECT_MARK, SPECIAL_GLYPH, XREF_MARK, is_bound_marker, story};
 
 use super::codes::{self, Meaning};
 use super::{GrepError, err};
@@ -101,6 +101,7 @@ fn marker_name(c: char) -> String {
         XREF_MARK => "cross-reference",
         INDEX_MARK => "index",
         OBJECT_MARK => "anchored object",
+        SPECIAL_GLYPH => "special glyph",
         story::TABLE_ANCHOR => "table anchor",
         _ if u32::from(c) >= designcraft_doc::vars::VAR_BASE => "text variable",
         _ => "unassigned",

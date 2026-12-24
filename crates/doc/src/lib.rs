@@ -41,6 +41,7 @@ pub mod presets;
 pub mod ruby;
 pub mod selection;
 mod slice;
+pub mod special_glyph;
 pub mod stories;
 pub mod story;
 pub mod structure;
@@ -83,6 +84,7 @@ pub use notes::{
 pub use output::{DocOutput, OutputKind, OutputParams, PdfExportOutput, PrintOutput};
 pub use page::*;
 pub use selection::*;
+pub use special_glyph::{SPECIAL_GLYPH, SpecialGlyph};
 pub use stories::StoryMap;
 pub use story::*;
 pub use structure::{
