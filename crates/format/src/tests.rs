@@ -267,6 +267,44 @@ fn older_native_document_without_anchored_style_options_still_loads() {
     assert_eq!(style.anchored_options, None, "an older document defaults the added optional field");
 }
 
+/// U+E013 was a character like any other before it stood for special glyphs: a file that has it in
+/// its text and lists no special glyphs opens, in cells and footnotes too.
+#[test]
+fn older_text_with_the_special_glyph_character_still_loads() {
+    use designcraft_doc::{FOOTNOTE_REF, Footnote, ParaFormat, Story, StoryId, Table};
+    let story = |id: u64, text: &str| Story::with_text(StoryId(id), text, ParaFormat::default());
+    let mut d = Document::new(&NewDocument::default());
+    let id = d.alloc();
+    let mut st = story(id, &format!("a\u{E013}b{FOOTNOTE_REF}"));
+    st.notes = vec![Footnote { id: 1, text: story(0, "\u{E013}") }.into()];
+    let table = Table::from_strings(d.alloc(), &[vec!["c\u{E013}".into()]], 100.0, &ParaFormat::default(), &Default::default());
+    st.insert_table(0, table);
+    d.stories.insert(StoryId(id), st.into());
+    let mut json = serde_json::to_value(&d).unwrap();
+    fn forget(v: &mut serde_json::Value) -> usize {
+        match v {
+            serde_json::Value::Object(o) => usize::from(o.remove("glyphs").is_some()) + o.values_mut().map(forget).sum::<usize>(),
+            serde_json::Value::Array(a) => a.iter_mut().map(forget).sum(),
+            _ => 0,
+        }
+    }
+    forget(&mut json);
+
+    let mut archive = zip::ZipWriter::new(Cursor::new(Vec::new()));
+    archive.start_file("meta.json", zip::write::SimpleFileOptions::default()).unwrap();
+    archive.write_all(br#"{"format":"designcraft","version":4}"#).unwrap();
+    archive.start_file("document.json", zip::write::SimpleFileOptions::default()).unwrap();
+    archive.write_all(&serde_json::to_vec(&json).unwrap()).unwrap();
+
+    let opened = load(&archive.finish().unwrap().into_inner()).unwrap();
+    let st = &opened.stories[&StoryId(id)];
+    assert!(st.text.contains("a\u{E013}b"));
+    let blank = [std::sync::Arc::new(designcraft_doc::SpecialGlyph { id: None })];
+    assert_eq!(st.glyphs, blank);
+    assert_eq!(st.notes[0].text.glyphs, blank);
+    assert_eq!(st.tables.values().next().unwrap().cells[0].text.glyphs, blank);
+}
+
 fn para_style(name: &str, based_on: Option<&str>, keep_all_lines: Option<bool>) -> designcraft_doc::ParagraphStyle {
     designcraft_doc::ParagraphStyle {
         name: name.into(),

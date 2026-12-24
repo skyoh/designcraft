@@ -3237,6 +3237,36 @@ fn nested_styles_through_an_em_or_en_space_keep_their_delimiter() {
     assert_eq!(nested(&import_idml(&bytes).unwrap(), "Folio"), expected);
 }
 
+/// End Nested Style Here is a mark in the text, and the delimiter of a nested style that runs to it.
+#[test]
+fn end_nested_style_here_goes_through_import_and_export() {
+    let styles = r#"<ParagraphStyle Self="ParagraphStyle/Lead" Name="Lead"><Properties><AllNestedStyles type="list"><ListItem type="record"><AppliedCharacterStyle type="object">CharacterStyle/Strong</AppliedCharacterStyle><Delimiter type="enumeration">EndNestedStyle</Delimiter><Repetition type="long">1</Repetition><Inclusive type="boolean">true</Inclusive></ListItem></AllNestedStyles></Properties></ParagraphStyle>"#;
+    let paras = r#"<ParagraphStyleRange AppliedParagraphStyle="ParagraphStyle/Lead">
+      <CharacterStyleRange AppliedCharacterStyle="CharacterStyle/$ID/[No character style]"><Content>Lead<?ACE 3?><?ACE 7?>rest</Content></CharacterStyleRange>
+    </ParagraphStyleRange>"#;
+    let check = |d: &Document| {
+        let texts: Vec<&str> = d.stories.values().map(|s| s.text.as_str()).collect();
+        assert!(texts.iter().any(|t| t.contains("Lead\u{E014}\u{E005}rest")), "{texts:?}");
+    };
+    let d = import_idml_with(&drop_cap_fixture(styles, paras), &|_| None).unwrap();
+    check(&d);
+    let bytes = export_idml(&d);
+    assert!(zip_text(&bytes, "Stories/").contains("Lead<?ACE 3?><?ACE 7?>rest"));
+    assert!(zip_text(&bytes, "Resources/Styles.xml").contains(r#"<Delimiter type="enumeration">EndNestedStyle</Delimiter>"#));
+    check(&import_idml(&bytes).unwrap());
+}
+
+/// Only `<?ACE 3?>` is End Nested Style Here: the same private-use character written as text is left
+/// out with a warning, like the other characters DesignCraft uses as marks.
+#[test]
+fn the_end_nested_style_character_written_as_text_is_left_out() {
+    let paras = r#"<ParagraphStyleRange AppliedParagraphStyle="ParagraphStyle/Lead"><CharacterStyleRange><Content>Lead&#xE014;rest</Content></CharacterStyleRange></ParagraphStyleRange>"#;
+    let style = r#"<ParagraphStyle Self="ParagraphStyle/Lead" Name="Lead"/>"#;
+    let imported = import_idml_report(&drop_cap_fixture(style, paras), &|_| None).unwrap();
+    assert!(imported.document.stories.values().any(|s| s.text.contains("Leadrest")));
+    assert!(imported.warnings.iter().any(|w| w.contains("private-use")), "{:?}", imported.warnings);
+}
+
 /// A nested style list replaces the inherited one, drop cap style entry included: a style or
 /// paragraph with a list of its own and no Dropcap entry has no drop cap style.
 #[test]

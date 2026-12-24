@@ -12,7 +12,7 @@
 //! [`EVEN_PAGE_BREAK`]; each ends its paragraph, so it is followed by `\n`, see
 //! [`is_break_char`]), `\u{AD}` discretionary hyphen,
 //! `\u{2011}` non-breaking hyphen, `\u{A0}` non-breaking space, [`INDENT_HERE`], [`RIGHT_INDENT_TAB`],
-//! [`TABLE_ANCHOR`] (a table, see [`crate::table`]), [`crate::notes::FOOTNOTE_REF`] (a footnote),
+//! [`END_NESTED_STYLE`], [`TABLE_ANCHOR`] (a table, see [`crate::table`]), [`crate::notes::FOOTNOTE_REF`] (a footnote),
 //! [`crate::xref::ANCHOR_MARK`] / [`crate::xref::XREF_MARK`] (text anchor / cross-reference).
 
 use std::collections::BTreeMap;
@@ -38,6 +38,8 @@ pub const TABLE_ANCHOR: char = '\u{E009}';
 pub const FORCED_LINE_BREAK: char = '\u{2028}';
 pub const ODD_PAGE_BREAK: char = '\u{E011}';
 pub const EVEN_PAGE_BREAK: char = '\u{E012}';
+/// Ends the nested style it is in ([`crate::NestedStyle`]); takes no space.
+pub const END_NESTED_STYLE: char = '\u{E014}';
 
 /// Encode a table-of-contents separator using InDesign's special-character notation.
 pub fn toc_separator_notation(text: &str) -> String {

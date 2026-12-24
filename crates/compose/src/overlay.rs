@@ -5,6 +5,7 @@ use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 use std::ops::Range;
 
+use designcraft_doc::story::END_NESTED_STYLE;
 use designcraft_doc::{GrepStyle, NestedStyle, NestedUntil};
 
 use crate::grep::{Grep, GrepOptions};
@@ -62,6 +63,7 @@ fn is_event(u: &NestedUntil, delims: &HashSet<char>, c: char, prev: Option<char>
         NestedUntil::ForcedLineBreak => c == designcraft_doc::FORCED_LINE_BREAK,
         NestedUntil::EmSpace => c == '\u{2003}',
         NestedUntil::EnSpace => c == '\u{2002}',
+        NestedUntil::EndNestedStyle => c == END_NESTED_STYLE,
         // Counted by position, not by character (see `overlays`).
         NestedUntil::Dropcap => false,
         NestedUntil::Chars(_) => delims.contains(&c),
@@ -81,6 +83,8 @@ pub(crate) fn overlays(text: &str, range: Range<usize>, nested: &[NestedStyle], 
             break;
         }
         let mut stop = end;
+        // Where the next nested style starts.
+        let mut next = None;
         if ns.until == NestedUntil::Dropcap {
             // Through the drop cap runs to its end; up to it (it starts the paragraph) is nothing.
             stop = if ns.through { drop_end.max(pos).min(end) } else { pos };
@@ -94,10 +98,16 @@ pub(crate) fn overlays(text: &str, range: Range<usize>, nested: &[NestedStyle], 
             let mut count = 0;
             let mut prev = None;
             for (i, c) in text[pos..end].char_indices().map(|(i, c)| (pos + i, c)) {
+                if c == END_NESTED_STYLE && ns.until != NestedUntil::EndNestedStyle {
+                    stop = i + c.len_utf8();
+                    break;
+                }
                 if is_event(&ns.until, &delims, c, prev) {
                     count += 1;
                     if count >= ns.count.max(1) {
                         stop = if ns.through { i + c.len_utf8() } else { i };
+                        // Left in the next nested style, the character would end that one too.
+                        next = (c == END_NESTED_STYLE).then_some(i + c.len_utf8());
                         break;
                     }
                 }
@@ -107,7 +117,7 @@ pub(crate) fn overlays(text: &str, range: Range<usize>, nested: &[NestedStyle], 
         if stop > pos && !ns.style.is_empty() {
             out.push((pos..stop, ns.style.clone()));
         }
-        pos = stop;
+        pos = next.unwrap_or(stop);
     }
     for g in grep {
         if g.style.is_empty() || g.pattern.is_empty() {
@@ -207,6 +217,21 @@ mod tests {
         assert!(overlays(&text, 0..text.len(), &[d(true)], &[], 0).is_empty());
         // A bad pattern is ignored.
         assert!(overlays(&text, 0..text.len(), &[], &[GrepStyle { style: "X".into(), pattern: "(".into() }], 0).is_empty());
+    }
+
+    /// End Nested Style Here ends the nested style it is in before its own delimiter, and the next one starts after it.
+    #[test]
+    fn end_nested_style_here_ends_any_nested_style() {
+        let text = "one two\u{E014} three four five\n";
+        let n = |style: &str, until: NestedUntil| NestedStyle { style: style.into(), through: true, count: 3, until };
+        let o = overlays(text, 0..text.len(), &[n("Lead", NestedUntil::Words), n("Next", NestedUntil::Letters)], &[], 0);
+        let got: Vec<(&str, &str)> = o.iter().map(|(r, s)| (&text[r.clone()], s.as_str())).collect();
+        assert_eq!(got, [("one two\u{E014}", "Lead"), (" thr", "Next")]);
+        // A nested style up to the character leaves it out; the next one still starts after it.
+        let up_to = NestedStyle { style: "Lead".into(), through: false, count: 1, until: NestedUntil::EndNestedStyle };
+        let o = overlays(text, 0..text.len(), &[up_to, n("Next", NestedUntil::Letters)], &[], 0);
+        let got: Vec<(&str, &str)> = o.iter().map(|(r, s)| (&text[r.clone()], s.as_str())).collect();
+        assert_eq!(got, [("one two", "Lead"), (" thr", "Next")]);
     }
 
     /// The delimiter of a sentence is the space after its end mark: "through" a sentence takes the

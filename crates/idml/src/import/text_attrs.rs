@@ -550,6 +550,7 @@ pub(super) fn ace_char(ace: craft_idml::model::Ace) -> Option<char> {
         craft_idml::model::Ace::SectionMarker => Some(st::SECTION_MARKER),
         craft_idml::model::Ace::IndentToHere => Some(st::INDENT_HERE),
         craft_idml::model::Ace::RightIndentTab => Some(st::RIGHT_INDENT_TAB),
+        names::END_NESTED_STYLE => Some(st::END_NESTED_STYLE),
         craft_idml::model::Ace::SpecialGlyph(_) => Some(designcraft_doc::SPECIAL_GLYPH),
         craft_idml::model::Ace::FootnoteNumber | craft_idml::model::Ace::Other(_) => None,
     }

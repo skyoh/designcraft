@@ -5,7 +5,8 @@ use std::any::TypeId;
 use std::ops::Range;
 use std::sync::Arc;
 
-use super::{AnchorKind, PointKind, PointVisitor};
+use super::{AnchorKind, GlyphKind, PointKind, PointVisitor};
+use crate::Document;
 use crate::ids::StoryId;
 use crate::story::{CharFormat, Story, floor_char_boundary};
 
@@ -32,6 +33,13 @@ fn marked<T: Clone>(list: &[T], span: Range<usize>) -> Vec<T> {
 /// their payloads as they are, so references to them from elsewhere keep resolving.
 fn document_unique_ids<K: PointKind>() -> bool {
     TypeId::of::<K>() == TypeId::of::<AnchorKind>()
+}
+
+impl Document {
+    /// [`Story::list_older_special_glyphs`] for every story of a document just read from a file.
+    pub fn list_older_special_glyphs(&mut self) {
+        self.stories.values_mut().for_each(|story| Arc::make_mut(story).list_older_special_glyphs());
+    }
 }
 
 impl Story {
@@ -156,6 +164,19 @@ impl Story {
             }
         }
         crate::for_each_point_kind!(V(self));
+    }
+
+    /// Give the special glyph characters of a story that lists no special glyphs a blank payload
+    /// each, in its cells and footnotes too: in files from before special glyphs, the character is
+    /// text like any other.
+    pub(crate) fn list_older_special_glyphs(&mut self) {
+        if self.glyphs.is_empty() {
+            self.fix_kind::<GlyphKind>();
+        }
+        for table in self.tables.values_mut() {
+            Arc::make_mut(table).cells.iter_mut().for_each(|cell| cell.text.list_older_special_glyphs());
+        }
+        self.notes.iter_mut().for_each(|note| Arc::make_mut(note).text.list_older_special_glyphs());
     }
 
     /// Every kind has one payload per marker character.

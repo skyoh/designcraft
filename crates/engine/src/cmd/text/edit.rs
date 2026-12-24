@@ -651,6 +651,13 @@ pub(crate) fn case_map(src: &str, case: &str) -> Vec<String> {
     out
 }
 
+/// The ranges of `text` between its bound markers, `at` being where `text` starts in its story.
+fn between_markers(text: &str, at: usize) -> Vec<std::ops::Range<usize>> {
+    let mut start = 0;
+    let marks = text.char_indices().filter(|(_, c)| designcraft_doc::is_bound_marker(*c)).map(|(i, c)| (i, i + c.len_utf8()));
+    marks.chain([(text.len(), text.len())]).map(|(end, next)| at + std::mem::replace(&mut start, next)..at + end).filter(|r| !r.is_empty()).collect()
+}
+
 pub(super) fn change_case(s: &mut Session, p: &Value) -> Result<Value> {
     let case = str_param(p, "case").unwrap_or("upper").to_string();
     if !matches!(case.as_str(), "upper" | "lower" | "title" | "sentence") {
@@ -663,9 +670,14 @@ pub(super) fn change_case(s: &mut Session, p: &Value) -> Result<Value> {
                 let Some(st) = d.text_story_mut(t.story, t.cell) else { continue };
                 let r = t.range.start.min(st.len())..t.range.end.min(st.len());
                 let mapped = case_map(st.slice(r.clone()), &case);
-                // Replace run by run (from the end) so every run keeps its formatting.
-                let segs: Vec<std::ops::Range<usize>> =
-                    st.runs().map(|(rr, _)| rr.start.max(r.start)..rr.end.min(r.end)).filter(|x| x.start < x.end).collect();
+                // Replace run by run (from the end) so every run keeps its formatting, and only
+                // between markers so each keeps what it stands for.
+                let segs: Vec<std::ops::Range<usize>> = st
+                    .runs()
+                    .map(|(rr, _)| rr.start.max(r.start)..rr.end.min(r.end))
+                    .filter(|x| x.start < x.end)
+                    .flat_map(|x| between_markers(st.slice(x.clone()), x.start))
+                    .collect();
                 let starts: Vec<usize> = st.slice(r.clone()).char_indices().map(|(i, _)| r.start + i).collect();
                 let mut delta: isize = 0;
                 let mut changes = Vec::new();

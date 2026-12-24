@@ -222,9 +222,6 @@ impl Replacement {
 
     /// A code of the shared table: the character it inserts, or the clipboard.
     fn push_code(&mut self, lead: char, k: &codes::Code) -> Result<(), GrepError> {
-        if let Meaning::Refused(msg) = k.meaning {
-            return Err(err(msg));
-        }
         if k.find_only {
             return Err(find_only(lead, k.letter));
         }
@@ -236,7 +233,7 @@ impl Replacement {
                 }
             }
             Meaning::Clipboard { formatted } => self.pieces.push(Piece::Clipboard { formatted }),
-            Meaning::Class(_) | Meaning::Variable(_) | Meaning::Refused(_) => return Err(find_only(lead, k.letter)),
+            Meaning::Class(_) | Meaning::Variable(_) => return Err(find_only(lead, k.letter)),
         }
         Ok(())
     }

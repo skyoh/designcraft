@@ -641,7 +641,9 @@ struct XrefSource {
 impl StoryBuilder {
     /// [`Self::push`] for text read from the file, which may hold our marker characters literally.
     fn push_literal(&mut self, s: &str, f: &CharFormat) {
-        let kept: String = s.chars().filter(|&c| !is_payload_mark(c)).collect();
+        // End Nested Style Here has no payload, but only its instruction means it: the character
+        // itself is some font's own.
+        let kept: String = s.chars().filter(|&c| !is_payload_mark(c) && c != st::END_NESTED_STYLE).collect();
         self.literal_marks += s.chars().count() - kept.chars().count();
         self.push(&kept, f);
     }

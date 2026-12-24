@@ -219,6 +219,8 @@ pub enum NestedUntil {
     ForcedLineBreak,
     EmSpace,
     EnSpace,
+    /// The End Nested Style Here character ([`crate::story::END_NESTED_STYLE`]).
+    EndNestedStyle,
     /// The paragraph's drop cap characters.
     Dropcap,
     /// Any of these characters.

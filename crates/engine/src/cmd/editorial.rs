@@ -2,7 +2,9 @@
 
 use std::sync::Arc;
 
-use designcraft_doc::{ANCHOR_MARK, ENDNOTE_REF, EditorialNote, FOOTNOTE_REF, INDEX_MARK, NOTE_MARK, OBJECT_MARK, StoryId, TABLE_ANCHOR, XREF_MARK};
+use designcraft_doc::{
+    ANCHOR_MARK, ENDNOTE_REF, EditorialNote, FOOTNOTE_REF, INDEX_MARK, NOTE_MARK, OBJECT_MARK, SPECIAL_GLYPH, StoryId, TABLE_ANCHOR, XREF_MARK,
+};
 use serde_json::{Value, json};
 
 use super::{CommandSpec, bad, cmd, has_doc, has_text, ok, str_param};
@@ -143,7 +145,7 @@ pub fn specs() -> Vec<CommandSpec> {
 
 /// Characters whose payload lives outside the story text: a note made from text that holds one
 /// would lose it.
-const MARKS: [char; 8] = [NOTE_MARK, ENDNOTE_REF, FOOTNOTE_REF, OBJECT_MARK, INDEX_MARK, ANCHOR_MARK, XREF_MARK, TABLE_ANCHOR];
+const MARKS: [char; 9] = [NOTE_MARK, ENDNOTE_REF, FOOTNOTE_REF, OBJECT_MARK, INDEX_MARK, ANCHOR_MARK, XREF_MARK, TABLE_ANCHOR, SPECIAL_GLYPH];
 
 fn has_text_range(s: &Session) -> std::result::Result<(), String> {
     has_text(s)?;
@@ -479,6 +481,15 @@ mod tests {
         let refused = s.execute("note.convertFromText", &json!({}));
         assert!(matches!(refused, Err(crate::EngineError::BadParams { .. })), "a note inside the selection would be lost");
         assert_eq!(s.doc().unwrap().doc.stories[&sid], before);
+        s.edit(|d, _| {
+            d.story_mut(sid).unwrap().insert_point::<designcraft_doc::marks::GlyphKind>(1, designcraft_doc::SpecialGlyph { id: Some(9178) });
+            Ok(json!(null))
+        })
+        .unwrap();
+        s.execute("text.select", &json!({"story": r["story"], "anchor": 0, "focus": 5})).unwrap();
+        let refused = s.execute("note.convertFromText", &json!({}));
+        assert!(matches!(refused, Err(crate::EngineError::BadParams { .. })), "a special glyph would lose its glyph ID");
+        s.execute("edit.undo", &json!({})).unwrap();
         s.execute("text.select", &json!({"story": r["story"], "anchor": all, "focus": all})).unwrap();
         s.execute("table.insert", &json!({"rows": 1, "cols": 1})).unwrap();
         s.execute("text.insert", &json!({"text": "cell", "raw": true})).unwrap();

@@ -334,6 +334,97 @@ fn change_case_keeps_runs() {
     st.check().unwrap();
 }
 
+/// Changing case changes letters only: a mark in the text keeps what it stands for.
+#[test]
+fn change_case_keeps_special_glyphs_and_notes() {
+    use designcraft_doc::marks::{FootnoteKind, GlyphKind};
+    let mut s = Session::new();
+    s.execute("file.new", &json!({})).unwrap();
+    let a = frame(&mut s, "go on now");
+    s.edit(|d, _| {
+        let st = d.story_mut(a).unwrap();
+        st.insert_point::<GlyphKind>(2, designcraft_doc::SpecialGlyph { id: Some(9178) });
+        let at = st.len();
+        st.insert_point::<FootnoteKind>(
+            at,
+            designcraft_doc::Footnote { id: 7, text: designcraft_doc::Story::with_text(designcraft_doc::StoryId(0), "note", Default::default()) },
+        );
+        Ok(json!(null))
+    })
+    .unwrap();
+    let before = s.doc().unwrap().doc.story(a).unwrap().clone();
+    s.execute("text.select", &json!({"story": a.0, "anchor": 0, "focus": before.len()})).unwrap();
+    s.execute("type.changeCase", &json!({"case": "upper"})).unwrap();
+    let st = s.doc().unwrap().doc.story(a).unwrap().clone();
+    assert_eq!(st.text, before.text.to_uppercase());
+    assert_eq!(st.glyphs, before.glyphs);
+    assert_eq!(st.notes, before.notes);
+    st.check().unwrap();
+}
+
+/// Text made into a table takes its special glyphs along.
+#[test]
+fn convert_text_to_table_keeps_special_glyphs() {
+    use designcraft_doc::marks::GlyphKind;
+    let mut s = Session::new();
+    s.execute("file.new", &json!({})).unwrap();
+    let a = frame(&mut s, "one\t two \nthree\tfour");
+    s.edit(|d, _| {
+        let st = d.story_mut(a).unwrap();
+        for (word, id) in [("four", 8861), ("two", 9178), ("one", 5)] {
+            let at = st.text.find(word).unwrap();
+            st.insert_point::<GlyphKind>(at, designcraft_doc::SpecialGlyph { id: Some(id) });
+        }
+        Ok(json!(null))
+    })
+    .unwrap();
+    let len = s.doc().unwrap().doc.story(a).unwrap().len();
+    s.execute("text.select", &json!({"story": a.0, "anchor": 0, "focus": len})).unwrap();
+    s.execute("table.convertFromText", &json!({})).unwrap();
+    let st = s.doc().unwrap().doc.story(a).unwrap().clone();
+    st.check().unwrap();
+    let cells: Vec<(String, Vec<Option<u32>>)> = st
+        .tables
+        .values()
+        .next()
+        .unwrap()
+        .cells
+        .iter()
+        .map(|c| (c.text.text.replace('\u{E013}', "*"), c.text.glyphs.iter().map(|g| g.id).collect()))
+        .collect();
+    let cell = |t: &str, ids: &[Option<u32>]| (t.to_string(), ids.to_vec());
+    assert_eq!(cells, [cell("*one", &[Some(5)]), cell("*two", &[Some(9178)]), cell("three", &[]), cell("*four", &[Some(8861)])]);
+}
+
+/// The caption of an image is anchored in the image's own text; cells are texts of their own, so a
+/// link across them would make a file that does not open.
+#[test]
+fn convert_text_to_table_keeps_no_caption_links() {
+    use designcraft_doc::{ItemId, marks::ObjectKind};
+    let mut s = Session::new();
+    s.execute("file.new", &json!({})).unwrap();
+    let a = frame(&mut s, "one\ttwo");
+    s.edit(|d, _| {
+        let st = d.story_mut(a).unwrap();
+        for at in [4, 0] {
+            st.insert_point::<ObjectKind>(at, Default::default());
+        }
+        for (object, id) in st.objects.iter_mut().zip([901, 902]) {
+            std::sync::Arc::make_mut(object).item.id = ItemId(id);
+        }
+        std::sync::Arc::make_mut(&mut st.objects[0]).caption_id = Some(ItemId(902));
+        Ok(json!(null))
+    })
+    .unwrap();
+    let len = s.doc().unwrap().doc.story(a).unwrap().len();
+    s.execute("text.select", &json!({"story": a.0, "anchor": 0, "focus": len})).unwrap();
+    s.execute("table.convertFromText", &json!({})).unwrap();
+    let st = s.doc().unwrap().doc.story(a).unwrap().clone();
+    let cells = &st.tables.values().next().unwrap().cells;
+    assert_eq!(cells.iter().map(|c| c.text.objects.len()).collect::<Vec<_>>(), [1, 1]);
+    assert!(cells.iter().flat_map(|c| &c.text.objects).all(|o| o.caption_id.is_none()));
+}
+
 #[test]
 fn change_case_leaves_georgian_without_initial_capitals() {
     let mut s = Session::new();

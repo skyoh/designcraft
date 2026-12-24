@@ -604,14 +604,9 @@ fn shape_pieces(input: &ShapeInput<'_, '_>, table: &mut StyleTable<'_>, pieces: 
         if first.composite_note {
             if let Some(composite) = styles.composite_font(&first.props.font_family) {
                 let at = first.range.start;
-                let strong = |c| match unicode_bidi::bidi_class(c) {
-                    unicode_bidi::BidiClass::AL => Some(true),
-                    unicode_bidi::BidiClass::L | unicode_bidi::BidiClass::R => Some(false),
-                    _ => None,
-                };
                 // The reference's Digits apply as in shape_run_raw (#1510), from the last strong character up to and including the reference.
                 let context =
-                    story.text.get(..first.range.end).unwrap_or("").chars().rev().take_while(|c| !matches!(c, '\n' | '\r')).find_map(strong);
+                    story.text.get(..first.range.end).unwrap_or("").chars().rev().take_while(|c| !matches!(c, '\n' | '\r')).find_map(arabic_letter);
                 let mode = digit_mode(&first.props, context);
                 let label: String = sub.notes.get(&at).map_or("#", String::as_str).chars().map(|ch| mode.map(ch, &first.props.language)).collect();
                 let begin = glyphs.len();
@@ -933,12 +928,7 @@ fn shape_run_raw(
             primary.clone()
         }
     };
-    let strong = |c| match unicode_bidi::bidi_class(c) {
-        unicode_bidi::BidiClass::AL => Some(true),
-        unicode_bidi::BidiClass::L | unicode_bidi::BidiClass::R => Some(false),
-        _ => None,
-    };
-    let mut arabic_context = text.get(..range.start).unwrap_or("").chars().rev().take_while(|c| !matches!(c, '\n' | '\r')).find_map(strong);
+    let mut arabic_context = text.get(..range.start).unwrap_or("").chars().rev().take_while(|c| !matches!(c, '\n' | '\r')).find_map(arabic_letter);
     // Split into segments: font coverage changes and special characters (markers, tabs, breaks).
     let mut seg_start = range.start;
     let mut seg_face = primary.clone();
@@ -949,7 +939,7 @@ fn shape_run_raw(
     };
     for (i, c) in text[range.clone()].char_indices() {
         let i = range.start + i;
-        if let Some(context) = strong(c) {
+        if let Some(context) = arabic_letter(c) {
             arabic_context = Some(context);
         }
         // Digits drawn in another script (World-Ready Digits): each is set as its substitute.
@@ -976,6 +966,7 @@ fn shape_run_raw(
                 | story::ODD_PAGE_BREAK
                 | story::EVEN_PAGE_BREAK
                 | story::INDENT_HERE
+                | story::END_NESTED_STYLE
                 | story::RIGHT_INDENT_TAB
                 | story::TABLE_ANCHOR
                 | designcraft_doc::FOOTNOTE_REF
@@ -1059,9 +1050,15 @@ fn shape_run_raw(
                     let mut g = control_glyph(&primary, p, auto_leading, styles.at(i), i, c);
                     g.gid = id.filter(|&id| primary.has_glyph(id)).unwrap_or(0);
                     g.display_char = '\u{FFFC}';
-                    g.adv = primary.advance(g.gid) * g.sx + p.tracking * p.size / 1000.0;
+                    let tracking = p.tracking / 1000.0 * p.size;
+                    let manual = if let Kerning::Manual(v) = p.kerning { v / 1000.0 * p.size } else { 0.0 };
+                    g.track = tracking + manual;
+                    g.track_hang = if g.track == 0.0 { 0.0 } else { tracking.max(0.0) };
+                    g.adv = primary.advance(g.gid) * g.sx + g.track;
                     out.push(g);
                 }
+                // Part of the text only: between the characters beside it, lines are set as without it.
+                story::END_NESTED_STYLE => {}
                 designcraft_doc::XREF_MARK => match sub.xrefs.get(&i).filter(|t| !t.is_empty()) {
                     Some(t) => shape_segment(db, text, i..i + c.len_utf8(), Some(t), p, &primary, auto_leading, styles, out, sub.upright()),
                     None => {
@@ -1415,6 +1412,20 @@ fn effective_size(p: &CharProps, adv: &designcraft_doc::AdvancedType) -> (f64, f
         Position::Superscript => (p.size * adv.superscript_size / 100.0, p.baseline_shift + p.size * adv.superscript_position / 100.0),
         Position::Subscript => (p.size * adv.subscript_size / 100.0, p.baseline_shift - p.size * adv.subscript_position / 100.0),
         _ => (p.size, p.baseline_shift),
+    }
+}
+
+/// Whether `c` is a letter of an Arabic script, for the digits after it; `None` for a character with
+/// no direction of its own, as the marks that stand for no letter are, whatever class their
+/// private-use characters have.
+fn arabic_letter(c: char) -> Option<bool> {
+    if matches!(c, designcraft_doc::SPECIAL_GLYPH | story::END_NESTED_STYLE) {
+        return None;
+    }
+    match unicode_bidi::bidi_class(c) {
+        unicode_bidi::BidiClass::AL => Some(true),
+        unicode_bidi::BidiClass::L | unicode_bidi::BidiClass::R => Some(false),
+        _ => None,
     }
 }
 

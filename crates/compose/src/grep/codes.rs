@@ -20,8 +20,6 @@ pub enum Meaning {
     Variable(VarCode),
     /// The clipboard's contents, with or without their formatting (Change to only).
     Clipboard { formatted: bool },
-    /// A code whose story character doesn't exist yet: Find what refuses it with this message.
-    Refused(&'static str),
 }
 
 /// The text variable kinds a code can name.
@@ -108,7 +106,7 @@ pub const CODES: &[Code] = &[
     find_only('F', Meaning::Char(FOOTNOTE_REF), "Footnote Reference Marker"),
     find_only('I', Meaning::Char(INDEX_MARK), "Index Marker"),
     find_only('a', Meaning::Char(OBJECT_MARK), "Anchored Object Marker"),
-    find_only('h', Meaning::Refused("End Nested Style Here markers aren't supported yet"), "End Nested Style Here"),
+    ch('h', story::END_NESTED_STYLE, "End Nested Style Here"),
     // Hyphens and dashes.
     ch('_', '\u{2014}', "Em Dash"),
     ch('=', '\u{2013}', "En Dash"),
@@ -287,10 +285,10 @@ mod tests {
     fn hostile_patterns_return_a_result_or_an_error() {
         let env = GrepEnv::default();
         let wild = "^?".repeat(MAX_PATTERN / 2);
-        for p in ["[[=", "[[==]]", "[[=ab=]]", "[[=e", "[[=e=", "a~", "~", "[~", "[~v]", "[^~u]", "~h", "~c", r#"[\"-']"#] {
+        for p in ["[[=", "[[==]]", "[[=ab=]]", "[[=e", "[[=e=", "a~", "~", "[~", "[~v]", "[^~u]", "~c", r#"[\"-']"#] {
             let _ = Grep::with_env(p, O, &env).map(|g| g.find_all("ab\u{E100}\"'", usize::MAX));
         }
-        for p in ["a^", "^", "^h", "^c", "^zz", wild.as_str()] {
+        for p in ["a^", "^", "^c", "^zz", wild.as_str()] {
             let _ = Grep::text(p, O, &env).map(|g| g.find_all("ab\nc", usize::MAX));
         }
         assert!(Grep::new("[[=ab=]]", O).is_err() && Grep::new("[[==]]", O).is_err() && Grep::new("[[=", O).is_err());

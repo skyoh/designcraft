@@ -1168,6 +1168,7 @@ fn text_metachars_parse_single_pass_and_extended_codes() {
         ("^t", '\t'),
         ("^y", story::RIGHT_INDENT_TAB),
         ("^i", story::INDENT_HERE),
+        ("^h", '\u{E014}'),
         ("^#", story::PAGE_NUMBER),
         ("^N", story::PAGE_NUMBER),
         ("^X", story::NEXT_PAGE_NUMBER),

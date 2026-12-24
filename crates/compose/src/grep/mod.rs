@@ -182,7 +182,6 @@ fn push_code(out: &mut String, lead: char, k: &Code, env: &GrepEnv, in_class: bo
         Meaning::Class(m) => m.to_string(),
         Meaning::Variable(v) => env.members(v),
         Meaning::Clipboard { .. } => return Err(err(format!("{lead}{} can only be used in Change to", k.letter))),
-        Meaning::Refused(msg) => return Err(err(msg)),
     };
     push_members(out, &members, in_class);
     Ok(())

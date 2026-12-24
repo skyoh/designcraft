@@ -337,6 +337,23 @@ fn separator(p: &Value, key: &str, default: &str, cmd: &str) -> Result<String> {
     Ok(sep.to_string())
 }
 
+/// The ranges of `text[r]` between the separators `sep`.
+fn split_ranges<'a>(text: &'a str, r: std::ops::Range<usize>, sep: &'a str) -> impl Iterator<Item = std::ops::Range<usize>> + 'a {
+    let mut start = r.start;
+    text[r].split(sep).map(move |part| {
+        let at = start;
+        start += part.len() + sep.len();
+        at..at + part.len()
+    })
+}
+
+/// `r` without the white space at both ends of `text[r]`.
+fn trimmed(text: &str, r: std::ops::Range<usize>) -> std::ops::Range<usize> {
+    let part = &text[r.clone()];
+    let start = r.start + part.len() - part.trim_start().len();
+    start..start + part.trim().len()
+}
+
 pub(super) fn convert_from_text(s: &mut Session, p: &Value) -> Result<Value> {
     const ID: &str = "table.convertFromText";
     let t = s.doc()?.selection.text.ok_or_else(|| bad(ID, "no text selected"))?;
@@ -365,12 +382,11 @@ pub(super) fn convert_from_text(s: &mut Session, p: &Value) -> Result<Value> {
             return Err(bad("table.convertFromText", "the selection contains a table"));
         }
         let (a, b) = (ranges[pa].start, ranges[pb].end);
-        let text = &st.text[a..b];
-        let data: Vec<Vec<String>> = if col_sep == row_sep {
-            let cells: Vec<String> = text.split(col_sep.as_str()).map(|c| c.trim().to_string()).collect();
-            cells.chunks(per_row).map(<[String]>::to_vec).collect()
+        let cells = |r: std::ops::Range<usize>| -> Vec<_> { split_ranges(&st.text, r, &col_sep).map(|c| trimmed(&st.text, c)).collect() };
+        let data: Vec<Vec<std::ops::Range<usize>>> = if col_sep == row_sep {
+            cells(a..b).chunks(per_row).map(<[_]>::to_vec).collect()
         } else {
-            text.split(row_sep.as_str()).map(|row| row.split(col_sep.as_str()).map(|c| c.trim().to_string()).collect()).collect()
+            split_ranges(&st.text, a..b, &row_sep).map(cells).collect()
         };
         // The table is as wide as its widest row; refuse what no table here could hold.
         let cols = data.iter().map(Vec::len).max().unwrap_or(1) as u64;
@@ -387,7 +403,7 @@ pub(super) fn convert_from_text(s: &mut Session, p: &Value) -> Result<Value> {
         }
         let pf = st.paras[pa].clone();
         let cf = st.format_after(a).clone();
-        let mut table = Table::from_strings(id, &data, width, &pf, &cf);
+        let mut table = Table::from_ranges(id, st, &data, width, &pf, &cf);
         table.options.direction = direction;
         if let Some((ts, cells)) = &style {
             ts.apply_to(&mut table, cells);

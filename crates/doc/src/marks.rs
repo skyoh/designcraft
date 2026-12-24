@@ -90,11 +90,11 @@ pub fn is_story_marker(c: char) -> bool {
 }
 
 /// Whether `c` is a story marker that stands for itself: a page number, a section marker, a
-/// break or an indent character. Typing or Change to puts one in as it is.
+/// break, an indent character or End Nested Style Here. Typing or Change to puts one in as it is.
 pub fn is_standalone_marker(c: char) -> bool {
     use crate::story::{
-        COLUMN_BREAK, EVEN_PAGE_BREAK, FRAME_BREAK, INDENT_HERE, NEXT_PAGE_NUMBER, ODD_PAGE_BREAK, PAGE_BREAK, PAGE_NUMBER, PREV_PAGE_NUMBER,
-        RIGHT_INDENT_TAB, SECTION_MARKER,
+        COLUMN_BREAK, END_NESTED_STYLE, EVEN_PAGE_BREAK, FRAME_BREAK, INDENT_HERE, NEXT_PAGE_NUMBER, ODD_PAGE_BREAK, PAGE_BREAK, PAGE_NUMBER,
+        PREV_PAGE_NUMBER, RIGHT_INDENT_TAB, SECTION_MARKER,
     };
     matches!(
         c,
@@ -109,6 +109,7 @@ pub fn is_standalone_marker(c: char) -> bool {
             | PREV_PAGE_NUMBER
             | ODD_PAGE_BREAK
             | EVEN_PAGE_BREAK
+            | END_NESTED_STYLE
     )
 }
 

@@ -2469,6 +2469,97 @@ fn discretionary_hyphen_is_invisible_and_zero_width_when_unbroken() {
     }
 }
 
+/// End Nested Style Here is in no line's glyphs, but in the lines' text: the insertion point goes
+/// past it where the next character starts.
+#[test]
+fn end_nested_style_here_takes_no_place_on_the_line() {
+    for (text, plain) in
+        [("lead\u{E014}rest", "leadrest"), ("\u{E014}rest", "rest"), ("lead\u{E014}", "lead"), ("\u{E014}", ""), ("\u{E014}\nrest", "\nrest")]
+    {
+        let line = |text: &str| {
+            let (d, sid, _) = doc_with(text, Rect::new(0.0, 0.0, 1000.0, 100.0), Default::default());
+            let cs = compose_story(&d, sid, &ComposeOptions::default());
+            assert!(cs.overset_at.is_none(), "{text:?}");
+            all_lines(&cs)[0].clone()
+        };
+        let (l, without) = (line(text), line(plain));
+        assert!((l.end_x - without.end_x).abs() < 1e-6 && l.ascent == without.ascent && l.leading == without.leading, "{text:?}");
+        let at = text.find('\u{E014}').unwrap();
+        assert!(l.range.contains(&at) && l.glyphs.iter().all(|g| g.byte != at), "{text:?}");
+        assert!((caret_x(&l, at) - caret_x(&l, at + 3)).abs() < 1e-6, "{text:?}");
+    }
+}
+
+/// End Nested Style Here changes nothing about where lines break: the characters on both sides of
+/// it follow the rules they follow side by side.
+#[test]
+fn end_nested_style_here_does_not_change_where_lines_break() {
+    let set = designcraft_doc::cjk::Kinsoku {
+        name: "Test".into(),
+        no_start: "：、".into(),
+        no_end: "「".into(),
+        hanging: "。、".into(),
+        ..Default::default()
+    };
+    for composer in [Composer::SingleLine, Composer::Paragraph] {
+        for kinsoku in [None, Some(set.clone())] {
+            for (head, tail) in [
+                ("見出し", "：本文字"),
+                ("見出「", "本文字"),
+                ("見出し", "本文字"),
+                ("one two", " three"),
+                ("한글 본", "문은 길다"),
+                ("本文字。", "見出し"),
+                ("word", ". next"),
+                ("VOOR ", ""),
+                ("VOOR ", " x"),
+                ("abcd", "efgh"),
+                ("end.", " Next"),
+            ] {
+                for width in 10..60 {
+                    let starts = |text: &str| -> Vec<usize> {
+                        let para = ParaAttrs {
+                            composer: Some(composer),
+                            hyphenate: Some(false),
+                            kinsoku: Some(kinsoku.clone()),
+                            kinsoku_hang: Some(designcraft_doc::cjk::KinsokuHang::Regular),
+                            ..Default::default()
+                        };
+                        let (d, sid, _) = doc_with(text, Rect::new(0.0, 0.0, f64::from(width) * 2.0, 1000.0), para);
+                        let cs = compose_story(&d, sid, &ComposeOptions::default());
+                        // Characters before each line, the mark not counted.
+                        all_lines(&cs).iter().map(|l| text[..l.range.start].chars().filter(|&c| c != '\u{E014}').count()).collect()
+                    };
+                    let (plain, marked) = (starts(&format!("{head}{tail}")), starts(&format!("{head}\u{E014}{tail}")));
+                    assert_eq!(marked, plain, "{head}|{tail} at {width}, {composer:?}, set: {}", kinsoku.is_some());
+                }
+            }
+        }
+    }
+}
+
+/// Neither End Nested Style Here nor a special glyph is a letter: digits after one follow the
+/// script of the text before it, and numbers keep their place in right-to-left text.
+#[test]
+fn marks_without_a_script_do_not_change_digits_or_direction() {
+    for mark in ['\u{E013}', '\u{E014}'] {
+        let order = |text: &str| -> Vec<char> {
+            let (d, sid, _) = doc_with(
+                text,
+                Rect::new(0.0, 0.0, 500.0, 100.0),
+                ParaAttrs { direction: Some(designcraft_doc::TextDirection::RightToLeft), ..Default::default() },
+            );
+            let cs = compose_story(&d, sid, &ComposeOptions::default());
+            let mut glyphs: Vec<_> = all_lines(&cs)[0].glyphs.iter().filter(|g| g.rendered_char != mark).collect();
+            glyphs.sort_by(|a, b| a.x.total_cmp(&b.x));
+            glyphs.iter().map(|g| g.rendered_char).filter(|c| !c.is_whitespace()).collect()
+        };
+        for (head, tail) in [("نص", " 12"), ("אב", " 12 ג")] {
+            assert_eq!(order(&format!("{head}{mark}{tail}")), order(&format!("{head}{tail}")), "U+{:04X} in {head}{tail}", mark as u32);
+        }
+    }
+}
+
 #[test]
 fn discretionary_hyphen_replaces_automatic_points() {
     let text = "aaaa bbbb cccc extraordi\u{AD}narily dddd eeee";
@@ -18374,4 +18465,23 @@ fn special_glyphs_draw_by_id_in_their_own_font_only() {
     for (family, id) in [(FAMILY, None), (FAMILY, Some(u32::MAX)), ("No Such Family", Some(w))] {
         assert_eq!(drawn(family, id), 0, "{family} {id:?}");
     }
+}
+
+/// Manual kerning and tracking after a special glyph are those after any other glyph.
+#[test]
+fn special_glyphs_take_manual_kerning_and_tracking() {
+    let end = |text: &str, kerning: f64| {
+        let (mut d, sid, _) = doc_with(text, Rect::new(36.0, 36.0, 300.0, 100.0), Default::default());
+        for run in &mut d.story_mut(sid).unwrap().chars {
+            run.format.over.kerning = Some(designcraft_doc::Kerning::Manual(kerning));
+            run.format.over.tracking = Some(50.0);
+        }
+        let cs = compose_story(&d, sid, &Default::default());
+        let l = &cs.frames[0].lines[0];
+        l.glyphs.iter().find(|g| g.byte == text.rfind('a').unwrap()).unwrap().x
+    };
+    let moved = |text: &str| end(text, -200.0) - end(text, 0.0);
+    let mark = designcraft_doc::SPECIAL_GLYPH;
+    assert!(moved("aba") < -0.1);
+    assert!((moved(&format!("a{mark}a")) - moved("aba")).abs() < 1e-6);
 }

@@ -776,6 +776,9 @@ pub fn note_marker_in(s: &str) -> Position {
     }
 }
 
+/// The special character of End Nested Style Here.
+pub const END_NESTED_STYLE: craft_idml::model::Ace = craft_idml::model::Ace::Other(3);
+
 /// Nested-style delimiter → (property type, value).
 pub fn nested_until_out(u: &designcraft_doc::NestedUntil) -> (&'static str, String) {
     use designcraft_doc::NestedUntil as N;
@@ -790,6 +793,7 @@ pub fn nested_until_out(u: &designcraft_doc::NestedUntil) -> (&'static str, Stri
         N::ForcedLineBreak => e("ForcedLineBreak"),
         N::EmSpace => e("EmSpace"),
         N::EnSpace => e("EnSpace"),
+        N::EndNestedStyle => e("EndNestedStyle"),
         N::Dropcap => e("Dropcap"),
         N::Chars(c) => ("string", c.clone()),
     }
@@ -810,6 +814,7 @@ pub fn nested_until_in(ty: &str, v: &str) -> designcraft_doc::NestedUntil {
         // InDesign writes the singular; the plural is what DesignCraft wrote before.
         "EmSpace" | "EmSpaces" => N::EmSpace,
         "EnSpace" | "EnSpaces" => N::EnSpace,
+        "EndNestedStyle" => N::EndNestedStyle,
         "Dropcap" => N::Dropcap,
         _ => N::Words,
     }

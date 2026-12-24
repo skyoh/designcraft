@@ -69,6 +69,29 @@ impl Table {
         t
     }
 
+    /// [`Table::from_strings`] for the ranges `data` of `st`'s text, in text order; special glyphs
+    /// keep their glyph IDs.
+    pub fn from_ranges(id: u64, st: &Story, data: &[Vec<std::ops::Range<usize>>], width: f64, para: &ParaFormat, fmt: &CharFormat) -> Table {
+        let strings: Vec<Vec<String>> = data.iter().map(|row| row.iter().map(|r| st.slice(r.clone()).to_string()).collect()).collect();
+        let mut t = Table::from_strings(id, &strings, width, para, fmt);
+        if st.glyphs.is_empty() {
+            return t;
+        }
+        let count = |r: std::ops::Range<usize>| st.slice(r).matches(crate::SPECIAL_GLYPH).count();
+        // The special glyphs before byte `at`.
+        let (mut at, mut before) = (0, 0);
+        for (r, row) in data.iter().enumerate() {
+            for (c, range) in row.iter().enumerate() {
+                let first = before + count(at..range.start);
+                (at, before) = (range.end, first + count(range.clone()));
+                if let (Some(cell), Some(glyphs)) = (t.cell_mut(r, c), st.glyphs.get(first..before)) {
+                    cell.text.glyphs = glyphs.to_vec();
+                }
+            }
+        }
+        t
+    }
+
     pub fn nrows(&self) -> usize {
         self.rows.len()
     }

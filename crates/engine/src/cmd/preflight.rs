@@ -80,7 +80,8 @@ fn missing_glyphs(
         let owner = owner.unwrap_or(f.frame);
         for g in f.lines.iter().flat_map(|l| &l.glyphs).filter(|g| g.visible && (g.gid == 0 || g.face.is_placeholder())) {
             let c = g.rendered_char;
-            if c.is_control() || c.is_whitespace() || designcraft_doc::is_story_marker(c) {
+            let marker = designcraft_doc::is_story_marker(c) && c != designcraft_doc::SPECIAL_GLYPH;
+            if c.is_control() || c.is_whitespace() || marker {
                 continue;
             }
             match out.iter_mut().find(|(face, _, item)| *face == g.face && *item == owner) {
@@ -99,9 +100,13 @@ fn missing_glyphs(
 }
 
 /// `chars` as a missing-glyph report names them: the first [`MISSING_GLYPHS_LISTED`], then
-/// "and N more".
+/// "and N more". A special glyph has no character to show, so it is named.
 fn listed_chars(chars: &[char]) -> String {
-    let listed: Vec<String> = chars.iter().take(MISSING_GLYPHS_LISTED).map(char::to_string).collect();
+    let listed: Vec<String> = chars
+        .iter()
+        .take(MISSING_GLYPHS_LISTED)
+        .map(|&c| if c == designcraft_doc::SPECIAL_GLYPH { "special glyph".to_string() } else { c.to_string() })
+        .collect();
     let more = chars.len().saturating_sub(MISSING_GLYPHS_LISTED);
     let more = if more > 0 { format!(" and {more} more") } else { String::new() };
     format!("{}{more}", listed.join(" "))
@@ -190,8 +195,14 @@ pub(crate) fn missing_glyph_warnings_in(d: &Document, cache: &Cache, pages: Opti
     }
     let mut out = Vec::new();
     for (face, chars, item, shown) in found {
+        // No other font has a special glyph.
+        let hint = if chars.iter().all(|&c| c == designcraft_doc::SPECIAL_GLYPH) {
+            ""
+        } else {
+            " (Preferences › Composition › Draw Missing Glyphs from Fallback Fonts draws them from other fonts)"
+        };
         out.push(format!(
-            "{}: frame {} draws {} character(s) that {} {} lacks as missing-glyph boxes: {} (Preferences › Composition › Draw Missing Glyphs from Fallback Fonts draws them from other fonts)",
+            "{}: frame {} draws {} character(s) that {} {} lacks as missing-glyph boxes: {}{hint}",
             page_list(&shown),
             item.0,
             chars.len(),
@@ -807,6 +818,32 @@ mod missing_glyph_tests {
         // Drawn from fallback fonts: nothing missing.
         s.execute("document.preferences", &json!({"glyphFallback": true})).unwrap();
         assert!(missing_glyphs(&mut s).is_empty());
+    }
+
+    /// A special glyph its font can't give is drawn as a box, so it is reported like a character.
+    #[test]
+    fn special_glyphs_drawn_as_boxes_are_listed() {
+        let mut s = Session::new();
+        s.execute("file.new", &json!({})).unwrap();
+        let r = s.execute("frame.create", &json!({"rect": [72, 72, 400, 300], "content": "text", "text": "Hello"})).unwrap();
+        let sid = designcraft_doc::StoryId(r["story"].as_u64().unwrap());
+        let family = designcraft_fonts::DEFAULT_FAMILY;
+        let has = designcraft_fonts::FontDb::global().face(family, "Regular").glyph_for('H');
+        for (id, listed) in [(Some(has), false), (None, true), (Some(u32::MAX), true)] {
+            s.edit(|d, _| {
+                let st = d.story_mut(sid).unwrap();
+                let end = st.len();
+                st.replace(0..end, "Hello");
+                st.insert_point::<designcraft_doc::marks::GlyphKind>(5, designcraft_doc::SpecialGlyph { id });
+                Ok(json!(null))
+            })
+            .unwrap();
+            let expected = if listed { vec![("error".to_string(), format!("Missing glyphs in {family} Regular: special glyph"))] } else { vec![] };
+            assert_eq!(missing_glyphs(&mut s), expected, "{id:?}");
+            let warned = super::missing_glyph_warnings(&s, None);
+            assert_eq!(warned.len(), usize::from(listed), "{id:?}: {warned:?}");
+            assert!(warned.iter().all(|w| !w.contains("Fallback Fonts")), "no other font has the glyph: {warned:?}");
+        }
     }
 
     #[test]

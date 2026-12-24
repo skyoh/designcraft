@@ -595,6 +595,7 @@ fn ace_of(s: &Story, marks: &Marks, ch: char, at: usize) -> Option<Ace> {
         st::SECTION_MARKER => Ace::SectionMarker,
         st::INDENT_HERE => Ace::IndentToHere,
         st::RIGHT_INDENT_TAB => Ace::RightIndentTab,
+        st::END_NESTED_STYLE => names::END_NESTED_STYLE,
         designcraft_doc::SPECIAL_GLYPH => {
             let k = marks.glyph.partition_point(|&mark| mark < at);
             Ace::SpecialGlyph(s.glyphs.get(k).and_then(|g| g.id))
