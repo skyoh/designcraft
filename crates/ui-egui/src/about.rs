@@ -182,12 +182,9 @@ mod framework {
             .id_salt("about_mark")
             .extent(PictureSize::Thumb(ThumbSize::Large))
             .show(ui);
-        // The channel's own name and version: DesignCraft (stable) or DesignCraft Nightly.
+        // The channel's own name and version: DesignCraft Saepan Edition (stable) or DesignCraft Nightly.
         let channel = crate::channel::current();
-        let app_name = match channel {
-            crate::channel::Channel::Stable => tr("DesignCraft"),
-            crate::channel::Channel::NightlyV1 => channel.name().to_string(),
-        };
+        let app_name = channel.name().to_string();
         Text::new(app_name).role(TypeRole::Title).sizing(Sizing::FillWidth).show(ui);
         let version = format!("{} {}", tr("Version"), crate::channel::version());
         Row::new().id_salt("about_version_row").wrap(true).show(ui, |ui, _| {
